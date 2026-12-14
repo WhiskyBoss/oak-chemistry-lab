@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>橡木化學實驗室 Oak Chemistry Lab</title>
+<style>
+:root{--bg:#191410;--panel:#262019;--panel2:#32281d;--ink:#f5ecdc;--mut:#cdbb9e;--acc:#d9a441;--acc2:#7fb069;--line:#4d3d2a;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+.age{background:var(--bad);color:#fff;text-align:center;font-weight:800;font-size:clamp(18px,4.5vw,28px);padding:14px 10px;letter-spacing:.08em}
+header,main,footer{max-width:1080px;margin:auto;padding-left:16px;padding-right:16px}
+header{padding-top:22px}h1{margin:0;font-size:clamp(26px,6vw,42px)}h1 small{display:block;font-size:.45em;color:var(--acc);letter-spacing:.12em}
+.sub{color:var(--mut)}.tag{display:inline-block;background:#4a3510;color:#ffe1a3;border:1px solid var(--acc);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
+main{padding-top:14px;padding-bottom:30px;display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+label{display:block;font-size:14px;color:var(--mut)}label b{color:var(--ink);float:right}
+input[type=range]{width:100%;accent-color:var(--acc)}select{width:100%;padding:9px;border-radius:8px;background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--acc);border-radius:999px;padding:7px 14px;cursor:pointer;margin:3px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--panel2);border-radius:12px;padding:12px;text-align:center}.kpi .v{font-size:24px;font-weight:800;color:var(--acc)}.kpi .k{font-size:13px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px;display:block;overflow-x:auto}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--acc)}
+canvas{width:100%;height:280px;background:#120e0a;border-radius:10px}.note{font-size:13px;color:var(--mut)}
+footer{padding-top:18px;padding-bottom:34px;color:var(--mut);font-size:13px;border-top:1px solid var(--line)}
+.legend span{display:inline-block;margin-right:12px;font-size:13px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+</style>
+</head>
+<body>
+<div class="age">⚠ 未滿十八歲禁止飲酒</div>
+<header><h1>橡木化學實驗室<small>OAK CHEMISTRY LAB</small></h1>
+<p class="sub">橡木樹種、烘烤／炭化程度如何決定木質素降解產物與萃取曲線——香草醛、橡木內酯、單寧、糠醛隨陳年時間的生成與消長。 <span class="tag">示意模型</span></p></header>
+<main>
+<section class="card"><h2>桶型預設</h2><div id="presets"></div>
+<p class="note">預設為示意模型參數組合，不代表任何特定酒廠或產品。</p></section>
+
+<section class="card"><h2>參數</h2><div class="grid">
+<label>橡木樹種<select id="in-species"></select></label>
+<label>烘烤／炭化等級<select id="in-toast"></select></label>
+<div id="sliders" style="display:contents"></div>
+</div><p class="note" id="speciesNote"></p></section>
+
+<section class="card"><h2>指定年份的風味化合物（mg/L，示意）</h2><div class="kpis" id="kpis"></div>
+<div id="tableWrap" style="margin-top:12px"></div></section>
+
+<section class="card"><h2>萃取曲線（0–30 年）</h2><canvas id="chart" width="960" height="280"></canvas>
+<div class="legend" id="legend"></div>
+<p class="note">每條曲線已正規化為各自最大值（%），便於比較動力學形狀；實際濃度見上表。單寧等化合物會先升後降（聚合／沉澱），香草醛類則趨於飽和。</p></section>
+
+<section class="card"><h2>烘烤溫度反應</h2><canvas id="toastChart" width="960" height="280"></canvas>
+<p class="note">木質素熱降解產物各有最佳溫度窗：太輕生成不足，過重炭化則進一步熱解／被炭層吸附。橫軸為桶內壁等效溫度（示意模型）。</p></section>
+
+<section class="card"><h2>模型說明</h2>
+<p>生成量 = 樹種潛力 × 溫度窗函數 exp(−(T−T<sub>opt</sub>)²/2σ²) × 烘烤時間因子；萃取 C(t)=C<sub>max</sub>(1−e<sup>−kt</sup>)·e<sup>−k<sub>d</sub>t</sup>，其中 k 隨桶表面積／體積比（∝ V<sup>−1/3</sup>）、倉庫溫度與酒精濃度（溶劑極性）調整；再乘上填裝次數的衰減（初填桶最強）。炭層另有吸附與阻隔效應。</p>
+<p class="note">實際濃度受木材來源、風乾、製桶、酒液組成與倉庫微氣候影響極大；本頁為示意模型，僅供教育理解趨勢與數量級，不可作為生產、品飲或採購依據。</p></section>
+</main>
+<footer><p><strong>未滿十八歲禁止飲酒。</strong>飲酒過量，有害健康；酒後不開車。</p>
+<p>免責聲明：本站為非營利教育用途之示意模型，所有參數與結果均為簡化估計，不代表任何酒廠、品牌或實際產品之檢測值，亦不構成飲酒、生產、投資或採購建議。</p></footer>
+<script>
+"use strict";
+/* 示意模型 data */
+var SPECIES={
+ alba:{name:"美國白橡木 Quercus alba",lactone:1.0,tannin:0.45,lignin:1.0,hemi:1.0,porosity:1.05,
+   note:"內酯（椰子／奶油）高、單寧低、紋理較密——波本桶主力。"},
+ robur:{name:"歐洲橡木 Quercus robur",lactone:0.35,tannin:1.0,lignin:0.9,hemi:0.85,porosity:1.2,
+   note:"單寧與辛香料感強、內酯低——雪莉桶常見。"},
+ petraea:{name:"無梗橡木 Quercus petraea",lactone:0.5,tannin:0.75,lignin:1.05,hemi:0.9,porosity:0.9,
+   note:"紋理細、香草與香料平衡——干邑／葡萄酒桶愛用。"},
+ crispula:{name:"水楢木 Quercus crispula (Mizunara)",lactone:0.65,tannin:0.6,lignin:0.95,hemi:0.95,porosity:1.35,
+   note:"檀香、焚香、椰子感，木質多孔易漏——日威特色桶。"}
+};
+/* toast: equivalent inner-surface temp C and char level 0..4 */
+var TOASTS={
+ none:{name:"未烘烤 Untoasted",temp:60,char:0},
+ light:{name:"輕烘烤 Light toast",temp:150,char:0},
+ medium:{name:"中烘烤 Medium toast",temp:185,char:0},
+ mediumPlus:{name:"中重烘烤 Medium+",temp:205,char:0},
+ heavy:{name:"重烘烤 Heavy toast",temp:225,char:0},
+ char1:{name:"炭化 #1（約15秒）",temp:240,char:1},
+ char2:{name:"炭化 #2（約30秒）",temp:255,char:2},
+ char3:{name:"炭化 #3（約45秒）",temp:270,char:3},
+ char4:{name:"炭化 #4 鱷魚皮（約55秒+）",temp:290,char:4}
+};
+/* source: which species potential scales it; Topt/sigma: thermal window;
+   base: mg/L ceiling at reference conditions; k extract /yr; kd decay /yr;
+   abvSens: +1 favoured by high ABV, -1 favoured by water */
+var COMPOUNDS=[
+ {id:"vanillin",name:"香草醛 Vanillin",note:"香草",source:"lignin",base:14,Topt:195,sigma:45,k:0.32,kd:0.004,abvSens:0.7,color:"#d9a441"},
+ {id:"syringaldehyde",name:"丁香醛 Syringaldehyde",note:"木質、香草",source:"lignin",base:22,Topt:200,sigma:50,k:0.28,kd:0.004,abvSens:0.6,color:"#b07fe0"},
+ {id:"coniferaldehyde",name:"松柏醛 Coniferaldehyde",note:"辛香、木質",source:"lignin",base:6,Topt:185,sigma:42,k:0.30,kd:0.010,abvSens:0.6,color:"#7fb069"},
+ {id:"guaiacol",name:"癒創木酚 Guaiacol",note:"煙燻",source:"lignin",base:2.2,Topt:235,sigma:48,k:0.45,kd:0.006,abvSens:0.8,color:"#e0654a"},
+ {id:"eugenol",name:"丁香酚 Eugenol",note:"丁香",source:"lignin",base:1.6,Topt:205,sigma:55,k:0.35,kd:0.008,abvSens:0.8,color:"#e08ac0"},
+ {id:"lactone",name:"橡木內酯 Oak lactone",note:"椰子、奶油",source:"lactone",base:3.2,Topt:175,sigma:70,k:0.38,kd:0.003,abvSens:1.0,color:"#5ab0d9"},
+ {id:"furfural",name:"糠醛 Furfural",note:"杏仁、焦糖",source:"hemi",base:18,Topt:210,sigma:45,k:0.55,kd:0.015,abvSens:0.2,color:"#d9d05a"},
+ {id:"hmf",name:"5-羥甲基糠醛 5-HMF",note:"焦糖、烤麵包",source:"hemi",base:9,Topt:195,sigma:42,k:0.50,kd:0.012,abvSens:0.0,color:"#a0d95a"},
+ {id:"tannin",name:"鞣花單寧 Ellagitannin",note:"澀感、結構",source:"tannin",base:260,Topt:120,sigma:85,k:0.22,kd:0.030,abvSens:-0.9,color:"#9c6b4a"},
+ {id:"ellagic",name:"鞣花酸 Ellagic acid",note:"乾澀、沉澱前驅",source:"tannin",base:45,Topt:140,sigma:80,k:0.16,kd:0.020,abvSens:-0.6,color:"#c0c0c0"}
+];
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+/* thermal yield factor 0..1 (gaussian window); tannin also destroyed by char */
+function toastYield(comp,tempC,charLevel){
+  var g=Math.exp(-Math.pow(tempC-comp.Topt,2)/(2*comp.sigma*comp.sigma));
+  var charLoss=1-0.07*(charLevel||0); /* adsorption/pyrolysis in char layer */
+  if(comp.id==="tannin")charLoss=1-0.16*(charLevel||0);
+  return clamp(g*Math.max(0.25,charLoss),0,1);
+}
+/* ceiling concentration mg/L at reference extraction (before time curve) */
+function ceiling(comp,p){
+  var sp=SPECIES[p.species]||SPECIES.alba;
+  var toast=TOASTS[p.toast]||TOASTS.medium;
+  var temp=p.tempC==null?toast.temp:+p.tempC;
+  var charL=p.charLevel==null?toast.char:+p.charLevel;
+  var fill=p.fill==null?1:+p.fill;                 /* 1=first fill */
+  var fillFactor=Math.pow(0.55,fill-1);            /* refill depletion */
+  var abv=p.abv==null?63.5:+p.abv;
+  var abvFactor=1+comp.abvSens*(abv-55)/100;       /* solvent polarity */
+  return comp.base*sp[comp.source]*toastYield(comp,temp,charL)*fillFactor*abvFactor;
+}
+/* extraction rate modifier: SA/V ~ V^-1/3, warehouse temp (Q10-ish), porosity */
+function rateFactor(p){
+  var sp=SPECIES[p.species]||SPECIES.alba;
+  var vol=p.caskLitres==null?200:+p.caskLitres;
+  var sav=Math.pow(200/vol,1/3);
+  var wh=p.warehouseC==null?15:+p.warehouseC;
+  var tempF=Math.pow(2,(wh-15)/18);
+  return sav*tempF*sp.porosity;
+}
+function extractionAt(comp,p,years){
+  if(years<=0)return 0;
+  var k=comp.k*rateFactor(p);
+  return ceiling(comp,p)*(1-Math.exp(-k*years))*Math.exp(-comp.kd*years);
+}
+function profileAt(p,years){
+  var out={};
+  COMPOUNDS.forEach(function(c){out[c.id]=extractionAt(c,p,years);});
+  out._total=COMPOUNDS.reduce(function(a,c){return a+out[c.id];},0);
+  return out;
+}
+function compoundById(id){return COMPOUNDS.filter(function(c){return c.id===id;})[0];}
+window.__app={SPECIES:SPECIES,TOASTS:TOASTS,COMPOUNDS:COMPOUNDS,toastYield:toastYield,
+  ceiling:ceiling,rateFactor:rateFactor,extractionAt:extractionAt,profileAt:profileAt,
+  compoundById:compoundById};
+
+/* ---------- UI ---------- */
+var state={species:"alba",toast:"char3",years:8,caskLitres:200,fill:1,abv:63.5,warehouseC:15};
+var SLIDERS=[
+ ["years","陳年年數",0,30,0.5,function(v){return v+" 年";}],
+ ["caskLitres","桶容量 (L)",50,700,10,function(v){return v+" L";}],
+ ["fill","填裝次數（1=初填）",1,4,1,function(v){return "第 "+v+" 次";}],
+ ["abv","入桶酒精濃度 (%ABV)",50,70,0.5,function(v){return v+"%";}],
+ ["warehouseC","倉庫溫度 (°C)",5,30,1,function(v){return v+" °C";}]
+];
+var PRESETS=[
+ ["波本桶風",{species:"alba",toast:"char3",caskLitres:200,fill:1,years:8}],
+ ["雪莉桶風",{species:"robur",toast:"mediumPlus",caskLitres:500,fill:1,years:12}],
+ ["水楢桶風",{species:"crispula",toast:"medium",caskLitres:250,fill:1,years:15}],
+ ["小桶速成",{species:"alba",toast:"heavy",caskLitres:50,fill:1,years:3}],
+ ["重填老桶",{species:"petraea",toast:"medium",caskLitres:250,fill:3,years:18}]
+];
+function el(id){return document.getElementById(id);}
+function fmt(x){return x>=10?x.toFixed(1):x>=1?x.toFixed(2):x.toFixed(3);}
+function build(){
+  var ss=el("in-species");
+  Object.keys(SPECIES).forEach(function(k){var o=document.createElement("option");
+    o.value=k;o.textContent=SPECIES[k].name;ss.appendChild(o);});
+  ss.value=state.species;
+  ss.addEventListener("change",function(){state.species=ss.value;render();});
+  var ts=el("in-toast");
+  Object.keys(TOASTS).forEach(function(k){var o=document.createElement("option");
+    o.value=k;o.textContent=TOASTS[k].name+"（約 "+TOASTS[k].temp+"°C）";ts.appendChild(o);});
+  ts.value=state.toast;
+  ts.addEventListener("change",function(){state.toast=ts.value;render();});
+  var wrap=el("sliders");
+  SLIDERS.forEach(function(c){
+    var lab=document.createElement("label");
+    lab.innerHTML=c[1]+" <b id='v-"+c[0]+"'></b>";
+    var inp=document.createElement("input");
+    inp.type="range";inp.min=c[2];inp.max=c[3];inp.step=c[4];inp.value=state[c[0]];
+    inp.id="in-"+c[0];inp.setAttribute("aria-label",c[1]);
+    inp.addEventListener("input",function(){state[c[0]]=+inp.value;render();});
+    lab.appendChild(inp);wrap.appendChild(lab);
+  });
+  var pw=el("presets");
+  PRESETS.forEach(function(pr){
+    var b=document.createElement("button");b.textContent=pr[0];
+    b.addEventListener("click",function(){
+      Object.keys(pr[1]).forEach(function(k){state[k]=pr[1][k];});
+      el("in-species").value=state.species;el("in-toast").value=state.toast;
+      SLIDERS.forEach(function(c){var i=el("in-"+c[0]);if(i)i.value=state[c[0]];});
+      render();});
+    pw.appendChild(b);
+  });
+  el("legend").innerHTML=COMPOUNDS.map(function(c){
+    return "<span><i class='dot' style='background:"+c.color+"'></i>"+c.name+"</span>";}).join("");
+}
+function axes(ctx,W,H,xlab){
+  ctx.strokeStyle="#4d3d2a";ctx.beginPath();
+  ctx.moveTo(44,12);ctx.lineTo(44,H-34);ctx.lineTo(W-14,H-34);ctx.stroke();
+  ctx.fillStyle="#cdbb9e";ctx.font="13px sans-serif";ctx.textAlign="center";
+  ctx.fillText(xlab,W/2,H-10);
+}
+function drawCurves(){
+  try{var cv=el("chart");if(!cv||!cv.getContext)return;var ctx=cv.getContext("2d");if(!ctx)return;
+    var W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);axes(ctx,W,H,"陳年年數（年）");
+    COMPOUNDS.forEach(function(c){
+      var vals=[],mx=0.0001;
+      for(var t=0;t<=30;t+=0.5){var v=extractionAt(c,state,t);vals.push(v);if(v>mx)mx=v;}
+      ctx.strokeStyle=c.color;ctx.lineWidth=2;ctx.beginPath();
+      vals.forEach(function(v,i){
+        var x=44+(W-58)*(i*0.5/30),y=(H-34)-(H-56)*(v/mx);
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
+      ctx.stroke();
+    });
+    /* marker at selected year */
+    var x=44+(W-58)*(state.years/30);
+    ctx.strokeStyle="#f5ecdc";ctx.setLineDash([5,5]);ctx.beginPath();
+    ctx.moveTo(x,12);ctx.lineTo(x,H-34);ctx.stroke();ctx.setLineDash([]);
+  }catch(e){}
+}
+function drawToast(){
+  try{var cv=el("toastChart");if(!cv||!cv.getContext)return;var ctx=cv.getContext("2d");if(!ctx)return;
+    var W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);axes(ctx,W,H,"桶內壁等效溫度 °C（60–300）");
+    COMPOUNDS.forEach(function(c){
+      ctx.strokeStyle=c.color;ctx.lineWidth=2;ctx.beginPath();
+      for(var T=60;T<=300;T+=4){
+        var v=toastYield(c,T,0);
+        var x=44+(W-58)*((T-60)/240),y=(H-34)-(H-56)*v;
+        if(T===60)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+      ctx.stroke();
+    });
+    var cur=TOASTS[state.toast].temp;
+    var x=44+(W-58)*((cur-60)/240);
+    ctx.strokeStyle="#f5ecdc";ctx.setLineDash([5,5]);ctx.beginPath();
+    ctx.moveTo(x,12);ctx.lineTo(x,H-34);ctx.stroke();ctx.setLineDash([]);
+  }catch(e){}
+}
+function render(){
+  SLIDERS.forEach(function(c){var s=el("v-"+c[0]);if(s)s.textContent=c[5](state[c[0]]);});
+  el("speciesNote").textContent=SPECIES[state.species].note;
+  var prof=profileAt(state,state.years);
+  el("kpis").innerHTML=
+    [["香草醛",fmt(prof.vanillin)+" mg/L"],["橡木內酯",fmt(prof.lactone)+" mg/L"],
+     ["鞣花單寧",fmt(prof.tannin)+" mg/L"],["糠醛",fmt(prof.furfural)+" mg/L"],
+     ["癒創木酚",fmt(prof.guaiacol)+" mg/L"],["萃取速率倍率","×"+rateFactor(state).toFixed(2)]]
+    .map(function(k){return "<div class='kpi'><div class='v'>"+k[1]+"</div><div class='k'>"+k[0]+"</div></div>";}).join("");
+  var html="<table><tr><th>化合物</th><th>風味</th><th>生成上限 mg/L</th><th>"+state.years+" 年 mg/L</th><th>5 年</th><th>15 年</th><th>30 年</th></tr>";
+  COMPOUNDS.forEach(function(c){
+    html+="<tr><td><i class='dot' style='background:"+c.color+"'></i>"+c.name+"</td><td>"+c.note+"</td><td>"+
+      fmt(ceiling(c,state))+"</td><td><b>"+fmt(prof[c.id])+"</b></td><td>"+
+      fmt(extractionAt(c,state,5))+"</td><td>"+fmt(extractionAt(c,state,15))+"</td><td>"+
+      fmt(extractionAt(c,state,30))+"</td></tr>";});
+  el("tableWrap").innerHTML=html+"</table>";
+  drawCurves();drawToast();
+  window.__app.state=state;window.__app.lastProfile=prof;
+}
+build();render();
+</script>
+</body>
+</html>
